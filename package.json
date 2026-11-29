@@ -7,11 +7,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Oksianus/vscode-claude-status.git"
+    "url": "https://github.com/Oksianus/vscode-claude-pastel-status.git"
   },
-  "homepage": "https://github.com/Oksianus/vscode-claude-status#readme",
+  "homepage": "https://github.com/Oksianus/vscode-claude-pastel-status#readme",
   "bugs": {
-    "url": "https://github.com/Oksianus/vscode-claude-status/issues"
+    "url": "https://github.com/Oksianus/vscode-claude-pastel-status/issues"
   },
   "icon": "images/icon.png",
   "engines": {
