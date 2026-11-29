@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3B3170"/>
+      <stop offset="1" stop-color="#1F1B3D"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.5">
+      <stop offset="0" stop-color="#C9B8EC" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#C9B8EC" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arc" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#A8E6C1"/>
+      <stop offset="0.55" stop-color="#A9D4F5"/>
+      <stop offset="1" stop-color="#C9B8EC"/>
+    </linearGradient>
+    <linearGradient id="star" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#FFD3A8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- tile -->
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <rect width="256" height="256" rx="56" fill="url(#glow)"/>
+  <rect x="2" y="2" width="252" height="252" rx="54" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2"/>
+
+  <!-- gauge track (270°, open at the bottom) -->
+  <path d="M 72.85 183.15 A 78 78 0 1 1 183.15 183.15" fill="none" stroke="#FFFFFF" stroke-opacity="0.13" stroke-width="20" stroke-linecap="round"/>
+  <!-- gauge progress (~70%) -->
+  <path d="M 72.85 183.15 A 78 78 0 1 1 191.1 82.15" fill="none" stroke="url(#arc)" stroke-width="20" stroke-linecap="round"/>
+
+  <!-- center sparkle -->
+  <path d="M128 84 Q135 121 172 128 Q135 135 128 172 Q121 135 84 128 Q121 121 128 84 Z" fill="url(#star)"/>
+
+  <!-- small accent sparkle -->
+  <path d="M210 34 Q212 44 222 46 Q212 48 210 58 Q208 48 198 46 Q208 44 210 34 Z" fill="#F5AEBB"/>
+
+  <!-- service status dot in the gauge gap -->
+  <circle cx="128" cy="206" r="13" fill="#A8E6C1" stroke="#1F1B3D" stroke-width="5"/>
+</svg>

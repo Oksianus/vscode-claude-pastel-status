@@ -6,3 +6,4 @@ tsconfig.json
 .gitignore
 **/*.ts
 images/details-*.png
+images/icon.svg

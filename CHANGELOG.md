@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- New extension icon: a pastel usage gauge with a sparkle on a deep indigo tile.
+- Repository links point to vscode-claude-pastel-status.
+
 ## 0.1.1
 
 - Hover tooltips now use the pastel palette (colored bars, percents and reset times), following the active theme and any `claudeStatus.*` color overrides.
