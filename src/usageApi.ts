@@ -15,9 +15,22 @@ const KNOWN_LABELS: Record<string, string> = {
 const ORDER = ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet'];
 
 export class UsageApiError extends Error {
-  constructor(message: string, public readonly status?: number) {
+  constructor(message: string, public readonly status?: number, public readonly retryAfterMs?: number) {
     super(message);
   }
+}
+
+/** Retry-After is either delta-seconds or an HTTP date. */
+function parseRetryAfter(v: string | null): number | undefined {
+  if (!v) {
+    return undefined;
+  }
+  const secs = Number(v);
+  if (Number.isFinite(secs) && secs >= 0) {
+    return secs * 1000;
+  }
+  const at = Date.parse(v);
+  return isNaN(at) ? undefined : Math.max(0, at - Date.now());
 }
 
 function humanize(key: string): string {
@@ -86,9 +99,9 @@ export function parseUsage(json: unknown): { windows: UsageWindow[]; extra?: Ext
   return { windows, extra };
 }
 
-export async function fetchUsage(creds: ClaudeCredentials, timeoutMs = 10000): Promise<UsageSnapshot> {
+export async function fetchUsage(creds: ClaudeCredentials, userAgent: string, timeoutMs = 10000): Promise<UsageSnapshot> {
   if (creds.expiresAt && creds.expiresAt < Date.now()) {
-    throw new UsageApiError('Login token has expired — run Claude Code once to refresh it');
+    throw new UsageApiError('Login token has expired. Run Claude Code once to refresh it.');
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -100,25 +113,25 @@ export async function fetchUsage(creds: ClaudeCredentials, timeoutMs = 10000): P
         Authorization: `Bearer ${creds.accessToken}`,
         'anthropic-beta': 'oauth-2025-04-20',
         Accept: 'application/json',
-        'User-Agent': 'claude-status-vscode/0.1.1',
+        'User-Agent': userAgent,
       },
       signal: controller.signal,
     });
   } catch (e) {
-    const msg = (e as Error).name === 'AbortError' ? 'Request timed out' : `Network error: ${(e as Error).message}`;
+    const msg = (e as Error).name === 'AbortError' ? 'Request timed out.' : `Network error: ${(e as Error).message}.`;
     throw new UsageApiError(msg);
   } finally {
     clearTimeout(timer);
   }
 
   if (res.status === 401 || res.status === 403) {
-    throw new UsageApiError('Not authorized — run `claude` and log in again', res.status);
+    throw new UsageApiError('Not authorized. Run `claude` and log in again.', res.status);
   }
   if (res.status === 429) {
-    throw new UsageApiError('Usage endpoint rate-limited this client; try a longer refresh interval', res.status);
+    throw new UsageApiError('The usage endpoint is rate-limiting requests (HTTP 429).', res.status, parseRetryAfter(res.headers.get('retry-after')));
   }
   if (!res.ok) {
-    throw new UsageApiError(`Usage endpoint returned HTTP ${res.status}`, res.status);
+    throw new UsageApiError(`The usage endpoint returned HTTP ${res.status}.`, res.status);
   }
   const { windows, extra } = parseUsage(await res.json());
   return {

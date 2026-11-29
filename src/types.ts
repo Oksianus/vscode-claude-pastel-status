@@ -4,8 +4,10 @@ export interface UsageWindow {
   /** 0–100, undefined when only token counts are known (local mode) */
   percent?: number;
   resetsAt?: Date;
-  /** local mode only */
+  /** local mode only: input + output + cache-write tokens */
   tokens?: number;
+  /** local mode only: cache-read tokens, reported separately because they dwarf everything else */
+  cacheReadTokens?: number;
   messages?: number;
 }
 

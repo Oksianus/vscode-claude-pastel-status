@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { randomBytes } from 'crypto';
 import { ServiceStatus, UsageSnapshot } from './types';
 import { escapeHtml, fmtDateTime, fmtPercent, fmtTokens, fmtUntil, titleCase } from './format';
 
@@ -47,7 +48,7 @@ function componentTier(status: string): string {
 }
 
 function render(webview: vscode.Webview, s: PanelState): string {
-  const nonce = Math.random().toString(36).slice(2);
+  const nonce = randomBytes(16).toString('base64');
   const u = s.usage;
   const now = Date.now();
 
@@ -56,7 +57,9 @@ function render(webview: vscode.Webview, s: PanelState): string {
     for (const w of u.windows) {
       const reset = w.resetsAt
         ? `resets in ${fmtUntil(w.resetsAt, now)} · ${escapeHtml(fmtDateTime(w.resetsAt))}`
-        : 'no active window';
+        : w.key === 'seven_day' && w.percent === undefined
+          ? 'last 7 days'
+          : 'no active window';
       if (w.percent !== undefined) {
         const t = tier(w.percent, s.warn, s.error);
         usageHtml += `
@@ -71,7 +74,7 @@ function render(webview: vscode.Webview, s: PanelState): string {
           <div class="row">
             <div class="row-head"><span class="label">${escapeHtml(w.label)}</span>
               <span class="value info">${fmtTokens(w.tokens ?? 0)} tokens</span></div>
-            <div class="sub">${w.messages ?? 0} messages · ${reset}</div>
+            <div class="sub">${w.messages ?? 0} messages${w.cacheReadTokens ? ` · +${fmtTokens(w.cacheReadTokens)} cache reads` : ''} · ${reset}</div>
           </div>`;
       }
     }
@@ -103,7 +106,7 @@ function render(webview: vscode.Webview, s: PanelState): string {
       meta.push(escapeHtml(u.detail));
     }
     if (u.source === 'local') {
-      meta.push('Local mode can only count tokens; plan percentages need the live endpoint.');
+      meta.push('Local mode can only count tokens (input + output + cache writes; cache reads shown separately). Plan percentages need the live endpoint.');
     }
   }
 
@@ -175,7 +178,7 @@ function render(webview: vscode.Webview, s: PanelState): string {
   button:hover { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 </style></head>
 <body>
-  <header><h1><span class="logo"></span>Claude Status</h1><button id="refresh">Refresh</button></header>
+  <header><h1><span class="logo"></span>Claude Pastel Status</h1><button id="refresh">Refresh</button></header>
   ${fallback ? `<div class="note">${escapeHtml(fallback)}</div>` : ''}
   <section class="card"><h2>Usage limits</h2>
     ${usageHtml || '<div class="sub">No usage data yet.</div>'}
@@ -201,7 +204,7 @@ export function showDetailsPanel(state: PanelState, onRefresh: () => void): void
   if (panel) {
     panel.reveal(vscode.ViewColumn.Active);
   } else {
-    panel = vscode.window.createWebviewPanel('claudeStatus.details', 'Claude Status', vscode.ViewColumn.Active, {
+    panel = vscode.window.createWebviewPanel('claudeStatus.details', 'Claude Pastel Status', vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: false,
     });

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.3
+
+- Gentler on the usage endpoint: all VS Code windows share one fetch per refresh interval, and an HTTP 429 now starts a backoff (honouring Retry-After, otherwise doubling up to 30 minutes) instead of retrying on the next tick.
+- While rate-limited, the last live percentages stay on screen for up to an hour before falling back to local token counts.
+- Clearer, properly punctuated error messages.
+- Panel, dialog and command titles say "Claude Pastel Status".
+- Local mode: fixed double counting (Claude Code repeats the same usage on every content block of a response), and cache reads are now shown separately instead of being added to the token total.
+- Local 7d row reads "last 7 days" instead of "no active window".
+- `source: api` is now truly live-only: it keeps the last live snapshot on failure and never switches to local token counts.
+- Default refresh interval raised to 5 minutes (minimum 60 seconds).
+- Removed the `lookbackDays` setting, which had no visible effect.
+- Webview nonce now uses crypto.randomBytes.
+
 ## 0.1.2
 
 - New extension icon: a pastel usage gauge with a sparkle on a deep indigo tile.

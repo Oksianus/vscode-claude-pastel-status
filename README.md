@@ -36,13 +36,13 @@ The usage text is mint below 80%, peach from 80%, and rose from 95%. You can cha
 ### Local transcripts (`local`)
 
 - Claude Code writes JSONL transcripts to `~/.claude/projects/<project>/<session>.jsonl`.
-- The extension adds up the token usage of assistant messages for the active 5-hour block and for the last 7 days.
+- The extension adds up input, output and cache-write tokens of assistant responses for the active 5-hour block and for the last 7 days. Cache reads are shown separately, since they usually outweigh everything else.
 - Local transcripts can't tell you your plan's percentages, so this mode shows token counts only.
 
 ### Source selection (`claudeStatus.source`)
 
 - `auto` (default): uses the live endpoint when you're logged in. If a live refresh fails, it keeps the last good snapshot for up to 15 minutes and then switches to local transcripts. The tooltip explains why.
-- `api`: always tries the live endpoint first. It falls back the same way as `auto`.
+- `api`: live endpoint only. If a refresh fails, it keeps showing the last live snapshot (marked stale) and never switches to local token counts.
 - `local`: fully offline.
 
 ### Service status
@@ -57,8 +57,7 @@ The extension reads the public Statuspage summary at `<serviceStatusUrl>/api/v2/
 | `claudeStatus.compactStatusBar` | `false` | Show a single percent chip. |
 | `claudeStatus.statusBarAlignment` | `left` | Put the items on the left or right of the status bar. |
 | `claudeStatus.claudeHome` | *(empty)* | Claude config folder. If empty, uses `$CLAUDE_CONFIG_DIR`, then `~/.claude`. |
-| `claudeStatus.refreshIntervalSeconds` | `120` | How often to refresh, in seconds. Minimum 30. |
-| `claudeStatus.lookbackDays` | `7` | Days of local transcripts to scan. |
+| `claudeStatus.refreshIntervalSeconds` | `300` | How often to refresh, in seconds. Minimum 60. |
 | `claudeStatus.warningThreshold` | `80` | Percent at which usage turns peach. |
 | `claudeStatus.errorThreshold` | `95` | Percent at which usage turns rose. |
 | `claudeStatus.serviceStatus` | `always` | `always`, `issuesOnly` or `off`. |
@@ -83,11 +82,11 @@ Available color IDs: `accent`, `ok`, `info`, `warning`, `error`, `muted` (text a
 
 ## Commands
 
-- **Claude Status: Refresh**
-- **Claude Status: Show Usage**: opens the details panel. This also runs when you click the status bar item.
-- **Claude Status: Show More Information**: shows the source, capture time, windows, plan and the folder in use.
-- **Claude Status: Open Anthropic Status Page**
-- **Claude Status: Open Claude Folder**
+- **Claude Pastel Status: Refresh**
+- **Claude Pastel Status: Show Usage**: opens the details panel. This also runs when you click the status bar item.
+- **Claude Pastel Status: Show More Information**: shows the source, capture time, windows, plan and the folder in use.
+- **Claude Pastel Status: Open Anthropic Status Page**
+- **Claude Pastel Status: Open Claude Folder**
 
 ## Build and install
 
@@ -104,7 +103,7 @@ npm run compile
 ## Limitations
 
 - The usage endpoint is unofficial. If Anthropic changes it, the extension falls back to local token counts.
-- Polling the endpoint too often can get you rate-limited (HTTP 429), so avoid going below the default of 120 seconds.
+- The usage endpoint is shared with Claude Code itself, so it can rate-limit you (HTTP 429). The extension then backs off (honouring `Retry-After`, otherwise doubling up to 30 minutes), keeps the last live numbers on screen for up to an hour, and shares one fetch across all VS Code windows.
 - Local mode estimates the 5-hour block from your transcript timestamps, so it may not exactly match Anthropic's own window.
 
 ## Disclaimer

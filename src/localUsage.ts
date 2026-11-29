@@ -11,6 +11,7 @@ import { UsageSnapshot, UsageWindow } from './types';
 interface Entry {
   ts: number;
   tokens: number;
+  cacheRead: number;
   id: string;
 }
 
@@ -67,12 +68,12 @@ function parseFile(text: string): Entry[] {
       if (isNaN(ts)) {
         continue;
       }
-      const tokens =
-        (u.input_tokens ?? 0) +
-        (u.output_tokens ?? 0) +
-        (u.cache_creation_input_tokens ?? 0) +
-        (u.cache_read_input_tokens ?? 0);
-      entries.push({ ts, tokens, id: `${j.message?.id ?? ''}:${j.requestId ?? ''}:${ts}` });
+      const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+      const tokens = n(u.input_tokens) + n(u.output_tokens) + n(u.cache_creation_input_tokens);
+      // Claude Code writes one line per content block (thinking, text, tool_use) of the same API response,
+      // each repeating the same usage. Dedupe on message id + request id; fall back to the line's uuid.
+      const id = j.message?.id || j.requestId ? `${j.message?.id ?? ''}:${j.requestId ?? ''}` : `uuid:${j.uuid ?? ts}`;
+      entries.push({ ts, tokens, cacheRead: n(u.cache_read_input_tokens), id });
     } catch {
       // partial/corrupt line
     }
@@ -91,9 +92,9 @@ async function loadEntries(file: string): Promise<Entry[]> {
   return entries;
 }
 
-export async function readLocalUsage(claudeHome: string, lookbackDays: number): Promise<UsageSnapshot> {
+export async function readLocalUsage(claudeHome: string): Promise<UsageSnapshot> {
   const now = Date.now();
-  const since = now - Math.max(lookbackDays, 7) * 24 * 60 * 60 * 1000;
+  const since = now - WEEK_MS;
   const files: string[] = [];
   await listJsonl(path.join(claudeHome, 'projects'), since, files);
 
@@ -129,17 +130,19 @@ export async function readLocalUsage(claudeHome: string, lookbackDays: number): 
       key: 'five_hour',
       label: '5h',
       tokens: inBlock.reduce((s, e) => s + e.tokens, 0),
+      cacheReadTokens: inBlock.reduce((s, e) => s + e.cacheRead, 0),
       messages: inBlock.length,
       resetsAt: new Date(blockStart + BLOCK_MS),
     });
   } else {
-    windows.push({ key: 'five_hour', label: '5h', tokens: 0, messages: 0 });
+    windows.push({ key: 'five_hour', label: '5h', tokens: 0, cacheReadTokens: 0, messages: 0 });
   }
   const week = all.filter((e) => e.ts >= now - WEEK_MS);
   windows.push({
     key: 'seven_day',
     label: '7d',
     tokens: week.reduce((s, e) => s + e.tokens, 0),
+    cacheReadTokens: week.reduce((s, e) => s + e.cacheRead, 0),
     messages: week.length,
   });
 

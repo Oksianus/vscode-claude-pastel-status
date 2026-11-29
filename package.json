@@ -2,7 +2,7 @@
   "name": "claude-pastel-status",
   "displayName": "Claude Pastel Status",
   "description": "Shows your Claude Code usage limits (5-hour and weekly) and Anthropic service status in the VS Code status bar.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "oksianus-paulinus",
   "license": "MIT",
   "repository": {
@@ -37,28 +37,28 @@
       {
         "command": "claudeStatus.refresh",
         "title": "Refresh",
-        "category": "Claude Status",
+        "category": "Claude Pastel Status",
         "icon": "$(refresh)"
       },
       {
         "command": "claudeStatus.showUsage",
         "title": "Show Usage",
-        "category": "Claude Status"
+        "category": "Claude Pastel Status"
       },
       {
         "command": "claudeStatus.showDetails",
         "title": "Show More Information",
-        "category": "Claude Status"
+        "category": "Claude Pastel Status"
       },
       {
         "command": "claudeStatus.openStatusPage",
         "title": "Open Anthropic Status Page",
-        "category": "Claude Status"
+        "category": "Claude Pastel Status"
       },
       {
         "command": "claudeStatus.openClaudeFolder",
         "title": "Open Claude Folder",
-        "category": "Claude Status"
+        "category": "Claude Pastel Status"
       }
     ],
     "colors": [
@@ -174,8 +174,8 @@
             "local"
           ],
           "enumDescriptions": [
-            "Use the live usage endpoint when logged in, otherwise local transcripts.",
-            "Always query the live usage endpoint.",
+            "Use the live usage endpoint; if it is unavailable, fall back to local transcripts.",
+            "Live usage endpoint only. Keeps showing the last live snapshot on failure and never switches to local token counts.",
             "Only read local Claude Code transcripts (fully offline, token counts only)."
           ],
           "default": "auto",
@@ -202,16 +202,9 @@
         },
         "claudeStatus.refreshIntervalSeconds": {
           "type": "number",
-          "default": 120,
-          "minimum": 30,
-          "description": "How often to refresh usage and service status, in seconds."
-        },
-        "claudeStatus.lookbackDays": {
-          "type": "number",
-          "default": 7,
-          "minimum": 1,
-          "maximum": 60,
-          "description": "Days of local transcripts to scan in local mode."
+          "default": 300,
+          "minimum": 60,
+          "description": "How often to refresh usage and service status, in seconds. The usage endpoint is shared with Claude Code, so short intervals can get rate-limited."
         },
         "claudeStatus.warningThreshold": {
           "type": "number",

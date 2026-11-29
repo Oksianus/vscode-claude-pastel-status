@@ -36,12 +36,6 @@ export function fmtTokens(n: number): string {
   return String(n);
 }
 
-/** Text progress bar for tooltips, e.g. ▰▰▰▱▱▱▱▱▱▱ */
-export function textBar(percent: number, width = 12): string {
-  const filled = Math.max(0, Math.min(width, Math.round((percent / 100) * width)));
-  return '▰'.repeat(filled) + '▱'.repeat(width - filled);
-}
-
 export function fmtDateTime(d: Date): string {
   return d.toLocaleString(undefined, {
     weekday: 'short',

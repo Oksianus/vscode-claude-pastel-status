@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { readCredentials, resolveClaudeHome } from './credentials';
-import { fetchUsage } from './usageApi';
+import { UsageApiError, fetchUsage } from './usageApi';
 import { readLocalUsage } from './localUsage';
 import { fetchServiceStatus } from './serviceStatus';
 import { ServiceStatus, UsageSnapshot, UsageWindow } from './types';
@@ -9,6 +9,19 @@ import { Tone, colorBar, fillColor, span, textColor } from './palette';
 import { PanelState, showDetailsPanel, updateDetailsPanel } from './detailsPanel';
 
 const SEEN_INCIDENTS_KEY = 'claudeStatus.seenIncidents';
+/** Shared by every VS Code window, so only one of them calls the usage endpoint per interval. */
+const SHARED_USAGE_KEY = 'claudeStatus.sharedUsage';
+const STALE_OK_MS = 15 * 60 * 1000;
+const STALE_OK_RATE_LIMITED_MS = 60 * 60 * 1000;
+const MAX_BACKOFF_MS = 30 * 60 * 1000;
+
+interface SharedUsage {
+  snapshot?: string; // JSON of UsageSnapshot (dates as ISO strings)
+  fetchedAt?: number;
+  backoffUntil?: number;
+  backoffMs?: number;
+  lastError?: string;
+}
 
 let usageItem: vscode.StatusBarItem;
 let serviceItem: vscode.StatusBarItem;
@@ -29,8 +42,7 @@ function cfg() {
     compact: c.get<boolean>('compactStatusBar', false),
     alignment: c.get<'left' | 'right'>('statusBarAlignment', 'left'),
     claudeHome: resolveClaudeHome(c.get<string>('claudeHome', '')),
-    interval: Math.max(30, c.get<number>('refreshIntervalSeconds', 120)),
-    lookbackDays: c.get<number>('lookbackDays', 7),
+    interval: Math.max(60, c.get<number>('refreshIntervalSeconds', 300)),
     warn: c.get<number>('warningThreshold', 80),
     error: c.get<number>('errorThreshold', 95),
     serviceMode: c.get<'always' | 'issuesOnly' | 'off'>('serviceStatus', 'always'),
@@ -63,33 +75,102 @@ function createItems(): void {
 
 // ---------- data ----------
 
-async function loadUsage(): Promise<void> {
+function sentence(s: string): string {
+  const t = s.trim();
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+}
+
+function readShared(): SharedUsage {
+  return ctx.globalState.get<SharedUsage>(SHARED_USAGE_KEY) ?? {};
+}
+
+function writeShared(patch: Partial<SharedUsage>): void {
+  void ctx.globalState.update(SHARED_USAGE_KEY, { ...readShared(), ...patch });
+}
+
+function reviveSnapshot(json: string | undefined): UsageSnapshot | undefined {
+  if (!json) {
+    return undefined;
+  }
+  try {
+    const o = JSON.parse(json) as UsageSnapshot & { capturedAt: string; windows: (UsageWindow & { resetsAt?: string })[] };
+    return {
+      ...o,
+      capturedAt: new Date(o.capturedAt),
+      windows: o.windows.map((w) => ({ ...w, resetsAt: w.resetsAt ? new Date(w.resetsAt) : undefined })),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @param manual true when the user pressed Refresh: skips the shared "fresh enough" cache,
+ *               but still respects a rate-limit backoff so we don't make a 429 worse.
+ */
+async function loadUsage(manual = false): Promise<void> {
   const c = cfg();
   if (c.source === 'local') {
-    lastUsage = await readLocalUsage(c.claudeHome, c.lookbackDays);
+    lastUsage = await readLocalUsage(c.claudeHome);
     usageError = undefined;
     return;
   }
-  const creds = await readCredentials(c.claudeHome);
-  let reason: string;
-  if (creds) {
-    try {
-      lastUsage = await fetchUsage(creds);
-      usageError = undefined;
-      return;
-    } catch (e) {
-      reason = (e as Error).message;
-    }
-  } else {
-    reason = `Not logged in — no Claude Code credentials found in ${c.claudeHome}. Run \`claude\` and /login.`;
+  const now = Date.now();
+  const shared = readShared();
+  const sharedSnap = reviveSnapshot(shared.snapshot);
+
+  // Another window (or an earlier tick) fetched recently: reuse it instead of calling the endpoint again.
+  if (!manual && sharedSnap && shared.fetchedAt && now - shared.fetchedAt < c.interval * 1000 * 0.9) {
+    lastUsage = sharedSnap;
+    usageError = undefined;
+    return;
   }
-  // Fallback: keep the last good live snapshot if it's recent, else read local transcripts.
-  if (lastUsage?.source === 'api' && Date.now() - lastUsage.capturedAt.getTime() < 15 * 60 * 1000) {
-    usageError = `Live refresh failed (${reason}). Showing snapshot from ${fmtDateTime(lastUsage.capturedAt)}.`;
+
+  let reason: string;
+  let rateLimited = false;
+  if (shared.backoffUntil && now < shared.backoffUntil) {
+    rateLimited = true;
+    reason = `${sentence(shared.lastError ?? 'The usage endpoint is rate-limiting requests.')} Next try ${fmtUntil(new Date(shared.backoffUntil), now) ?? 'soon'}.`;
+  } else {
+    const creds = await readCredentials(c.claudeHome);
+    if (creds) {
+      try {
+        lastUsage = await fetchUsage(creds, `claude-pastel-status-vscode/${ctx.extension.packageJSON.version}`);
+        usageError = undefined;
+        writeShared({ snapshot: JSON.stringify(lastUsage), fetchedAt: lastUsage.capturedAt.getTime(), backoffUntil: undefined, backoffMs: undefined, lastError: undefined });
+        return;
+      } catch (e) {
+        const err = e as UsageApiError;
+        reason = sentence(err.message);
+        if (err.status === 429) {
+          rateLimited = true;
+          const backoff = Math.min(MAX_BACKOFF_MS, Math.max(err.retryAfterMs ?? 0, shared.backoffMs ? shared.backoffMs * 2 : c.interval * 2000));
+          writeShared({ backoffUntil: now + backoff, backoffMs: backoff, lastError: err.message });
+          reason += ` Next try ${fmtUntil(new Date(now + backoff), now) ?? 'soon'}.`;
+        }
+      }
+    } else {
+      reason = `Not logged in: no Claude Code credentials found in ${c.claudeHome}. Run \`claude\` and /login.`;
+    }
+  }
+
+  // Fallback: keep the newest live snapshot (ours or another window's) while it's recent, else read local transcripts.
+  const candidates = [lastUsage, sharedSnap].filter((u): u is UsageSnapshot => u?.source === 'api');
+  const live = candidates.sort((a, b) => b.capturedAt.getTime() - a.capturedAt.getTime())[0];
+  const staleOk = rateLimited ? STALE_OK_RATE_LIMITED_MS : STALE_OK_MS;
+  if (live && (c.source === 'api' || now - live.capturedAt.getTime() < staleOk)) {
+    lastUsage = live;
+    usageError = `${reason} Showing the snapshot from ${fmtDateTime(live.capturedAt)}.`;
+    return;
+  }
+  if (c.source === 'api') {
+    // Live-only mode: never substitute local token counts.
+    lastUsage = undefined;
+    usageError = reason;
     return;
   }
   try {
-    const local = await readLocalUsage(c.claudeHome, c.lookbackDays);
+    const local = await readLocalUsage(c.claudeHome);
     local.fallbackReason = `Live usage unavailable: ${reason} Showing local token counts instead.`;
     lastUsage = local;
     usageError = undefined;
@@ -137,7 +218,7 @@ function maybeNotify(s: ServiceStatus): void {
   ctx.globalState.update(SEEN_INCIDENTS_KEY, [...seen].slice(-100));
 }
 
-async function refresh(): Promise<void> {
+async function refresh(manual = false): Promise<void> {
   if (refreshing) {
     return;
   }
@@ -147,7 +228,7 @@ async function refresh(): Promise<void> {
     usageItem.show();
   }
   try {
-    await Promise.all([loadUsage(), loadService()]);
+    await Promise.all([loadUsage(manual), loadService()]);
   } finally {
     refreshing = false;
     render();
@@ -235,7 +316,7 @@ function usageTooltip(u: UsageSnapshot): vscode.MarkdownString {
       const tone = toneFor(w.percent, c.warn, c.error);
       md.appendMarkdown(`| **${escapeHtml(w.label)}** | ${colorBar(w.percent, tone)} | ${span(fmtPercent(w.percent), textColor(tone), true)} | ${reset} |\n`);
     } else {
-      md.appendMarkdown(`| **${escapeHtml(w.label)}** | ${span(`${w.messages ?? 0} msgs`, muted)} | ${span(fmtTokens(w.tokens ?? 0) + ' tok', textColor('info'), true)} | ${reset} |\n`);
+      md.appendMarkdown(`| **${escapeHtml(w.label)}** | ${span(`${w.messages ?? 0} msgs${w.cacheReadTokens ? ` · +${fmtTokens(w.cacheReadTokens)} cached` : ''}`, muted)} | ${span(fmtTokens(w.tokens ?? 0) + ' tok', textColor('info'), true)} | ${reset} |\n`);
     }
   }
   if (u.extra) {
@@ -366,8 +447,8 @@ export function activate(context: vscode.ExtensionContext): void {
   createItems();
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('claudeStatus.refresh', () => refresh()),
-    vscode.commands.registerCommand('claudeStatus.showUsage', () => showDetailsPanel(panelState(), () => void refresh())),
+    vscode.commands.registerCommand('claudeStatus.refresh', () => refresh(true)),
+    vscode.commands.registerCommand('claudeStatus.showUsage', () => showDetailsPanel(panelState(), () => void refresh(true))),
     vscode.commands.registerCommand('claudeStatus.showDetails', () => {
       const u = lastUsage;
       const lines = [
@@ -384,7 +465,7 @@ export function activate(context: vscode.ExtensionContext): void {
         lastService ? `Service: ${lastService.description}` : serviceError ?? '',
         `Claude folder: ${cfg().claudeHome}`,
       ].filter(Boolean);
-      vscode.window.showInformationMessage('Claude Status', { modal: true, detail: lines.join('\n') });
+      vscode.window.showInformationMessage('Claude Pastel Status', { modal: true, detail: lines.join('\n') });
     }),
     vscode.commands.registerCommand('claudeStatus.openStatusPage', () =>
       vscode.env.openExternal(vscode.Uri.parse(cfg().statusUrl))),
