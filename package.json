@@ -5,6 +5,14 @@
   "version": "0.1.1",
   "publisher": "local",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Oksianus/vscode-claude-status.git"
+  },
+  "homepage": "https://github.com/Oksianus/vscode-claude-status#readme",
+  "bugs": {
+    "url": "https://github.com/Oksianus/vscode-claude-status/issues"
+  },
   "icon": "images/icon.png",
   "engines": {
     "vscode": "^1.85.0"
@@ -247,7 +255,7 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "package": "vsce package --allow-missing-repository --no-rewrite-relative-links"
+    "package": "vsce package"
   },
   "devDependencies": {
     "@types/node": "^18.19.0",

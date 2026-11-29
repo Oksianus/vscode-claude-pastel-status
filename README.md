@@ -107,6 +107,10 @@ npm run compile
 - Polling the endpoint too often can get you rate-limited (HTTP 429), so avoid going below the default of 120 seconds.
 - Local mode estimates the 5-hour block from your transcript timestamps, so it may not exactly match Anthropic's own window.
 
+## Disclaimer
+
+This is an unofficial community extension. It is not affiliated with, endorsed by, or supported by Anthropic. "Claude" and "Anthropic" are trademarks of Anthropic, PBC.
+
 ## License
 
 MIT
