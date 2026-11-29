@@ -1,0 +1,132 @@
+import { ClaudeCredentials } from './credentials';
+import { ExtraUsage, UsageSnapshot, UsageWindow } from './types';
+
+const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
+
+const KNOWN_LABELS: Record<string, string> = {
+  five_hour: '5h',
+  seven_day: 'Weekly',
+  seven_day_opus: 'Weekly Opus',
+  seven_day_sonnet: 'Weekly Sonnet',
+  seven_day_oauth_apps: 'Weekly Apps',
+  seven_day_cowork: 'Weekly Cowork',
+};
+
+const ORDER = ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet'];
+
+export class UsageApiError extends Error {
+  constructor(message: string, public readonly status?: number) {
+    super(message);
+  }
+}
+
+function humanize(key: string): string {
+  return key
+    .replace(/^seven_day_?/, 'Weekly ')
+    .replace(/^five_hour_?/, '5h ')
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim();
+}
+
+function toNumber(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+function toDate(v: unknown): Date | undefined {
+  if (typeof v === 'string' || typeof v === 'number') {
+    const d = new Date(typeof v === 'number' && v < 1e12 ? v * 1000 : v);
+    return isNaN(d.getTime()) ? undefined : d;
+  }
+  return undefined;
+}
+
+/** Parse defensively: the endpoint is undocumented and may change shape. */
+export function parseUsage(json: unknown): { windows: UsageWindow[]; extra?: ExtraUsage } {
+  if (!json || typeof json !== 'object') {
+    throw new UsageApiError('Unexpected usage response');
+  }
+  const obj = json as Record<string, unknown>;
+  const windows: UsageWindow[] = [];
+  for (const [key, value] of Object.entries(obj)) {
+    if (key === 'extra_usage' || !value || typeof value !== 'object') {
+      continue;
+    }
+    const v = value as Record<string, unknown>;
+    const percent = toNumber(v.utilization);
+    if (percent === undefined) {
+      continue;
+    }
+    windows.push({
+      key,
+      label: KNOWN_LABELS[key] ?? humanize(key),
+      percent: Math.max(0, percent),
+      resetsAt: toDate(v.resets_at),
+    });
+  }
+  windows.sort((a, b) => {
+    const ia = ORDER.indexOf(a.key);
+    const ib = ORDER.indexOf(b.key);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.key.localeCompare(b.key);
+  });
+  if (windows.length === 0) {
+    throw new UsageApiError('Usage response contained no rate-limit windows');
+  }
+
+  let extra: ExtraUsage | undefined;
+  const ex = obj.extra_usage as Record<string, unknown> | null | undefined;
+  if (ex && typeof ex === 'object') {
+    extra = {
+      enabled: ex.is_enabled === true,
+      monthlyLimit: toNumber(ex.monthly_limit),
+      usedCredits: toNumber(ex.used_credits),
+      percent: toNumber(ex.utilization),
+    };
+  }
+  return { windows, extra };
+}
+
+export async function fetchUsage(creds: ClaudeCredentials, timeoutMs = 10000): Promise<UsageSnapshot> {
+  if (creds.expiresAt && creds.expiresAt < Date.now()) {
+    throw new UsageApiError('Login token has expired — run Claude Code once to refresh it');
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(USAGE_URL, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${creds.accessToken}`,
+        'anthropic-beta': 'oauth-2025-04-20',
+        Accept: 'application/json',
+        'User-Agent': 'claude-status-vscode/0.1.1',
+      },
+      signal: controller.signal,
+    });
+  } catch (e) {
+    const msg = (e as Error).name === 'AbortError' ? 'Request timed out' : `Network error: ${(e as Error).message}`;
+    throw new UsageApiError(msg);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (res.status === 401 || res.status === 403) {
+    throw new UsageApiError('Not authorized — run `claude` and log in again', res.status);
+  }
+  if (res.status === 429) {
+    throw new UsageApiError('Usage endpoint rate-limited this client; try a longer refresh interval', res.status);
+  }
+  if (!res.ok) {
+    throw new UsageApiError(`Usage endpoint returned HTTP ${res.status}`, res.status);
+  }
+  const { windows, extra } = parseUsage(await res.json());
+  return {
+    source: 'api',
+    capturedAt: new Date(),
+    windows,
+    extra,
+    plan: creds.subscriptionType,
+    detail: `Token from ${creds.source}`,
+  };
+}

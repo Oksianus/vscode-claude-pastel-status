@@ -1,0 +1,262 @@
+{
+  "name": "claude-status",
+  "displayName": "Claude Status",
+  "description": "Shows your Claude Code usage limits (5-hour and weekly) and Anthropic service status in the VS Code status bar.",
+  "version": "0.1.1",
+  "publisher": "local",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "claude",
+    "claude code",
+    "anthropic",
+    "usage",
+    "rate limit",
+    "status bar"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "claudeStatus.refresh",
+        "title": "Refresh",
+        "category": "Claude Status",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "claudeStatus.showUsage",
+        "title": "Show Usage",
+        "category": "Claude Status"
+      },
+      {
+        "command": "claudeStatus.showDetails",
+        "title": "Show More Information",
+        "category": "Claude Status"
+      },
+      {
+        "command": "claudeStatus.openStatusPage",
+        "title": "Open Anthropic Status Page",
+        "category": "Claude Status"
+      },
+      {
+        "command": "claudeStatus.openClaudeFolder",
+        "title": "Open Claude Folder",
+        "category": "Claude Status"
+      }
+    ],
+    "colors": [
+      {
+        "id": "claudeStatus.accent",
+        "description": "Claude Status accent (pastel lavender).",
+        "defaults": {
+          "dark": "#C9B8EC",
+          "light": "#6B4FBB",
+          "highContrast": "#D9CCF5",
+          "highContrastLight": "#4B2E91"
+        }
+      },
+      {
+        "id": "claudeStatus.ok",
+        "description": "Usage comfortably below the warning threshold (pastel mint).",
+        "defaults": {
+          "dark": "#A8E6C1",
+          "light": "#0E7A4A",
+          "highContrast": "#B8F2D0",
+          "highContrastLight": "#0B5E39"
+        }
+      },
+      {
+        "id": "claudeStatus.info",
+        "description": "Neutral info, local token counts (pastel sky).",
+        "defaults": {
+          "dark": "#A9D4F5",
+          "light": "#1F6FB8",
+          "highContrast": "#BFE0FA",
+          "highContrastLight": "#0F4F8C"
+        }
+      },
+      {
+        "id": "claudeStatus.warning",
+        "description": "Usage at or above the warning threshold (pastel peach).",
+        "defaults": {
+          "dark": "#FFD3A8",
+          "light": "#A65A10",
+          "highContrast": "#FFE0C2",
+          "highContrastLight": "#7A400A"
+        }
+      },
+      {
+        "id": "claudeStatus.error",
+        "description": "Usage at or above the error threshold, or a major outage (pastel rose).",
+        "defaults": {
+          "dark": "#F5AEBB",
+          "light": "#B4233C",
+          "highContrast": "#FAC4CE",
+          "highContrastLight": "#8A1529"
+        }
+      },
+      {
+        "id": "claudeStatus.okFill",
+        "description": "Pastel fill for usage bars below the warning threshold.",
+        "defaults": {
+          "dark": "#A8E6C1",
+          "light": "#9EDDB8",
+          "highContrast": "#B8F2D0",
+          "highContrastLight": "#0B5E39"
+        }
+      },
+      {
+        "id": "claudeStatus.warningFill",
+        "description": "Pastel fill for usage bars at or above the warning threshold.",
+        "defaults": {
+          "dark": "#FFD3A8",
+          "light": "#FFC896",
+          "highContrast": "#FFE0C2",
+          "highContrastLight": "#7A400A"
+        }
+      },
+      {
+        "id": "claudeStatus.errorFill",
+        "description": "Pastel fill for usage bars at or above the error threshold.",
+        "defaults": {
+          "dark": "#F5AEBB",
+          "light": "#F4A7B5",
+          "highContrast": "#FAC4CE",
+          "highContrastLight": "#8A1529"
+        }
+      },
+      {
+        "id": "claudeStatus.accentFill",
+        "description": "Pastel fill for accent bars (extra usage).",
+        "defaults": {
+          "dark": "#C9B8EC",
+          "light": "#C3B1EB",
+          "highContrast": "#D9CCF5",
+          "highContrastLight": "#4B2E91"
+        }
+      },
+      {
+        "id": "claudeStatus.muted",
+        "description": "Unavailable / unknown state.",
+        "defaults": {
+          "dark": "#C8C6C4",
+          "light": "#605E5C",
+          "highContrast": "#E1DFDD",
+          "highContrastLight": "#3B3A39"
+        }
+      }
+    ],
+    "configuration": {
+      "title": "Claude Status",
+      "properties": {
+        "claudeStatus.source": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "api",
+            "local"
+          ],
+          "enumDescriptions": [
+            "Use the live usage endpoint when logged in, otherwise local transcripts.",
+            "Always query the live usage endpoint.",
+            "Only read local Claude Code transcripts (fully offline, token counts only)."
+          ],
+          "default": "auto",
+          "description": "Where usage data comes from."
+        },
+        "claudeStatus.compactStatusBar": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show a single percent chip instead of the per-window breakdown."
+        },
+        "claudeStatus.statusBarAlignment": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ],
+          "default": "left",
+          "description": "Which side of the status bar to place the items on (takes effect after reload)."
+        },
+        "claudeStatus.claudeHome": {
+          "type": "string",
+          "default": "",
+          "description": "Claude Code config directory. Empty = $CLAUDE_CONFIG_DIR or ~/.claude."
+        },
+        "claudeStatus.refreshIntervalSeconds": {
+          "type": "number",
+          "default": 120,
+          "minimum": 30,
+          "description": "How often to refresh usage and service status, in seconds."
+        },
+        "claudeStatus.lookbackDays": {
+          "type": "number",
+          "default": 7,
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Days of local transcripts to scan in local mode."
+        },
+        "claudeStatus.warningThreshold": {
+          "type": "number",
+          "default": 80,
+          "description": "Usage percent at which the status bar item turns yellow."
+        },
+        "claudeStatus.errorThreshold": {
+          "type": "number",
+          "default": 95,
+          "description": "Usage percent at which the status bar item turns red."
+        },
+        "claudeStatus.serviceStatus": {
+          "type": "string",
+          "enum": [
+            "always",
+            "issuesOnly",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Always show the Anthropic service status item.",
+            "Only show it when there is a degradation or incident.",
+            "Never check service status."
+          ],
+          "default": "always",
+          "description": "Show Anthropic service health in the status bar."
+        },
+        "claudeStatus.serviceStatusUrl": {
+          "type": "string",
+          "default": "https://status.claude.com",
+          "description": "Base URL of the Anthropic Statuspage."
+        },
+        "claudeStatus.notifyOnIncident": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a notification when a new incident is posted."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package --allow-missing-repository --no-rewrite-relative-links"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.0",
+    "@types/vscode": "~1.85.0",
+    "@vscode/vsce": "^3.2.0",
+    "typescript": "^5.4.0"
+  },
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ]
+}
