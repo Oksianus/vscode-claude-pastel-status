@@ -1,6 +1,6 @@
 {
-  "name": "claude-status",
-  "displayName": "Claude Status",
+  "name": "claude-pastel-status",
+  "displayName": "Claude Pastel Status",
   "description": "Shows your Claude Code usage limits (5-hour and weekly) and Anthropic service status in the VS Code status bar.",
   "version": "0.1.1",
   "publisher": "oksianus-paulinus",

@@ -1,4 +1,4 @@
-# Claude Status for VS Code
+# Claude Pastel Status for VS Code
 
 A small VS Code extension that puts your **Claude Code usage limits** and **Anthropic service health** in the status bar, in soft Fluent-style pastels.
 
@@ -99,7 +99,7 @@ npm run compile
 ```
 
 - **Try it out:** open the folder in VS Code and press **F5** to launch an Extension Development Host.
-- **Install it permanently:** run `npm run package` to build `claude-status-<version>.vsix`. Then open the Command Palette, choose **Extensions: Install from VSIX...**, and pick that file.
+- **Install it permanently:** run `npm run package` to build `claude-pastel-status-<version>.vsix`. Then open the Command Palette, choose **Extensions: Install from VSIX...**, and pick that file.
 
 ## Limitations
 
