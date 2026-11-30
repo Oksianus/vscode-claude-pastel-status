@@ -30,7 +30,8 @@ The usage text is mint below 80%, peach from 80%, and rose from 95%. You can cha
 - You need to be signed in to Claude Code first (`claude`, then `/login`) with a Pro or Max subscription.
 - The extension reads the OAuth access token from `~/.claude/.credentials.json`. On macOS it falls back to the `Claude Code-credentials` keychain item.
 - It sends one read-only `GET https://api.anthropic.com/api/oauth/usage` request with the header `anthropic-beta: oauth-2025-04-20`.
-- It **never writes credentials and never refreshes the token**. When the token expires, using Claude Code refreshes it, and the extension picks up the new token on its next refresh.
+- By default it **only reads** your login and never refreshes the token. The access token lasts about 8 hours and is renewed whenever Claude Code (the CLI or its VS Code panel) talks to the model. The Claude desktop app keeps its own login and does **not** update this file, so if you mostly use the desktop app the saved token can expire.
+- **Optional:** turn on `claudeStatus.refreshExpiredToken` and the extension renews an expired token itself, the same way Claude Code does (`POST https://platform.claude.com/v1/oauth/token` with the stored refresh token), then saves the new token back into `.credentials.json`, leaving every other field as it was. Each refresh replaces the stored refresh token; if Claude Code refreshes at the very same moment, one of them may need you to log in again. A macOS Keychain login is never modified.
 - This endpoint is undocumented and may change. The extension parses responses defensively and falls back to local transcripts if a response doesn't match.
 
 ### Local transcripts (`local`)
@@ -57,6 +58,7 @@ The extension reads the public Statuspage summary at `<serviceStatusUrl>/api/v2/
 | `claudeStatus.compactStatusBar` | `false` | Show a single percent chip. |
 | `claudeStatus.statusBarAlignment` | `left` | Put the items on the left or right of the status bar. |
 | `claudeStatus.claudeHome` | *(empty)* | Claude config folder. If empty, uses `$CLAUDE_CONFIG_DIR`, then `~/.claude`. |
+| `claudeStatus.refreshExpiredToken` | `false` | Renew an expired Claude Code login token and save it back to `.credentials.json` (see above). |
 | `claudeStatus.refreshIntervalSeconds` | `300` | How often to refresh, in seconds. Minimum 60. |
 | `claudeStatus.warningThreshold` | `80` | Percent at which usage turns peach. |
 | `claudeStatus.errorThreshold` | `95` | Percent at which usage turns rose. |

@@ -101,7 +101,11 @@ export function parseUsage(json: unknown): { windows: UsageWindow[]; extra?: Ext
 
 export async function fetchUsage(creds: ClaudeCredentials, userAgent: string, timeoutMs = 10000): Promise<UsageSnapshot> {
   if (creds.expiresAt && creds.expiresAt < Date.now()) {
-    throw new UsageApiError('Login token has expired. Run Claude Code once to refresh it.');
+    const at = new Date(creds.expiresAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    throw new UsageApiError(
+      `Claude Code's saved login token expired ${at}. The Claude desktop app keeps its own login and doesn't update it. ` +
+      'Send a message in Claude Code (VS Code panel or `claude`), or turn on the "Refresh Expired Token" setting.',
+    );
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

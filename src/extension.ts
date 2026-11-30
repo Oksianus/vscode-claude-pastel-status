@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { readCredentials, resolveClaudeHome } from './credentials';
+import { readCredentials, refreshCredentialsFile, resolveClaudeHome } from './credentials';
 import { UsageApiError, fetchUsage } from './usageApi';
 import { readLocalUsage } from './localUsage';
 import { fetchServiceStatus } from './serviceStatus';
@@ -48,6 +48,7 @@ function cfg() {
     serviceMode: c.get<'always' | 'issuesOnly' | 'off'>('serviceStatus', 'always'),
     statusUrl: c.get<string>('serviceStatusUrl', 'https://status.claude.com'),
     notify: c.get<boolean>('notifyOnIncident', true),
+    refreshToken: c.get<boolean>('refreshExpiredToken', false),
   };
 }
 
@@ -132,16 +133,35 @@ async function loadUsage(manual = false): Promise<void> {
     rateLimited = true;
     reason = `${sentence(shared.lastError ?? 'The usage endpoint is rate-limiting requests.')} Next try ${fmtUntil(new Date(shared.backoffUntil), now) ?? 'soon'}.`;
   } else {
-    const creds = await readCredentials(c.claudeHome);
-    if (creds) {
+    let creds = await readCredentials(c.claudeHome);
+    const canRefresh = () => c.refreshToken && !!creds && creds.source !== 'macOS Keychain';
+    let refreshFailure: string | undefined;
+    if (creds && canRefresh() && creds.expiresAt !== undefined && creds.expiresAt < now + 60_000) {
       try {
-        lastUsage = await fetchUsage(creds, `claude-pastel-status-vscode/${ctx.extension.packageJSON.version}`);
+        creds = await refreshCredentialsFile(c.claudeHome);
+      } catch (e) {
+        refreshFailure = (e as Error).message;
+      }
+    }
+    if (creds) {
+      const ua = `claude-pastel-status-vscode/${ctx.extension.packageJSON.version}`;
+      try {
+        try {
+          lastUsage = await fetchUsage(creds, ua);
+        } catch (e) {
+          // The token can be revoked before its expiry time: refresh once and retry.
+          if ((e as UsageApiError).status !== 401 || !canRefresh() || refreshFailure) {
+            throw e;
+          }
+          creds = await refreshCredentialsFile(c.claudeHome);
+          lastUsage = await fetchUsage(creds, ua);
+        }
         usageError = undefined;
         writeShared({ snapshot: JSON.stringify(lastUsage), fetchedAt: lastUsage.capturedAt.getTime(), backoffUntil: undefined, backoffMs: undefined, lastError: undefined });
         return;
       } catch (e) {
         const err = e as UsageApiError;
-        reason = sentence(err.message);
+        reason = refreshFailure ? sentence(refreshFailure) : sentence(err.message);
         if (err.status === 429) {
           rateLimited = true;
           const backoff = Math.min(MAX_BACKOFF_MS, Math.max(err.retryAfterMs ?? 0, shared.backoffMs ? shared.backoffMs * 2 : c.interval * 2000));
